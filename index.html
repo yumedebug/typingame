@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>タイピングゲーム</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Hiragino Sans', Meiryo, sans-serif;
+        }
+        .typed {
+            color: #d1d5db; /* gray-300 */
+        }
+        .untyped {
+            color: #1f2937; /* gray-800 */
+        }
+        .miss {
+            color: #ef4444; /* red-500 */
+            animation: shake 0.2s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+    </style>
+</head>
+<body class="bg-blue-50 min-h-screen flex items-center justify-center">
+
+    <div class="bg-white p-8 rounded-2xl shadow-xl max-w-2xl w-full mx-4 text-center">
+        <h1 class="text-3xl font-bold text-blue-600 mb-6">タイピングゲーム</h1>
+        
+        <!-- スコアと残り時間 -->
+        <div class="flex justify-between items-center mb-8 text-lg font-semibold text-gray-600 px-4">
+            <div>スコア: <span id="score" class="text-2xl text-blue-500">0</span></div>
+            <div>ミス: <span id="miss-count" class="text-2xl text-orange-500">0</span>回</div>
+            <div>残り時間: <span id="timer" class="text-2xl text-red-500">-</span>秒</div>
+        </div>
+
+        <!-- ゲーム画面 -->
+        <div id="game-area" class="bg-gray-50 rounded-xl p-8 mb-8 border-2 border-gray-100 min-h-[200px] flex flex-col justify-center items-center">
+            
+            <!-- スタートメニュー -->
+            <div id="start-menu" class="w-full">
+                <div class="text-2xl font-bold text-gray-700 mb-8 tracking-wider text-center">
+                    コースを選んでスタート！
+                </div>
+                <div class="flex justify-center gap-6">
+                    <button id="btn-30s" class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 px-8 rounded-full shadow-md transition-transform duration-200 transform hover:scale-105">
+                        30秒コース
+                    </button>
+                    <button id="btn-60s" class="bg-green-500 hover:bg-green-600 text-white font-bold py-3 px-8 rounded-full shadow-md transition-transform duration-200 transform hover:scale-105">
+                        60秒コース
+                    </button>
+                </div>
+            </div>
+
+            <!-- カウントダウン画面 (初期は非表示) -->
+            <div id="countdown-screen" class="hidden w-full text-center">
+                <div id="countdown-text" class="text-6xl font-bold text-blue-500"></div>
+            </div>
+
+            <!-- プレイ中のテキスト表示 (初期は非表示) -->
+            <div id="play-screen" class="hidden w-full text-center">
+                <div id="japanese-text" class="text-2xl font-bold text-gray-700 mb-4 tracking-wider"></div>
+                <div id="romaji-text" class="text-4xl font-mono tracking-widest"></div>
+            </div>
+        </div>
+
+        <!-- メッセージ・結果表示 -->
+        <div id="message" class="text-xl font-bold text-gray-800 mb-6 h-8"></div>
+
+        <!-- タイトルに戻るボタン (初期は非表示) -->
+        <button id="retry-btn" class="hidden mx-auto bg-gray-500 hover:bg-gray-600 text-white font-bold py-3 px-8 rounded-full transition-colors duration-200 transform hover:scale-105">
+            タイトルに戻る
+        </button>
+    </div>
+
+    <script>
+        // 単語リストをジャンルごとに分割してグループ化（まんべんなく出題するため）
+        const wordsByCategory = [
+            [ // 0: 挨拶・基本
+                { ja: 'こんにちは', en: 'konnichiwa' },
+                { ja: 'ありがとう', en: 'arigatou' },
+                { ja: 'おはようございます', en: 'ohayougozaimasu' },
+                { ja: 'こんばんは', en: 'konbanwa' },
+                { ja: 'さようなら', en: 'sayounara' },
+                { ja: 'いただきます', en: 'itadakimasu' },
+                { ja: 'ごちそうさまでした', en: 'gochisousamadeshita' },
+                { ja: 'よろしく', en: 'yoroshiku' },
+                { ja: 'おつかれさま', en: 'otsukaresama' },
+                { ja: 'ごめんなさい', en: 'gomennasai' }
+            ],
+            [ // 1: IT・テクノロジー
+                { ja: 'プログラミング', en: 'puroguramingu' },
+                { ja: 'インターネット', en: 'in-ta-netto' },
+                { ja: 'スマートフォン', en: 'suma-tofon' },
+                { ja: 'ソフトウェア', en: 'sofutowea' },
+                { ja: 'アルゴリズム', en: 'arugorizumu' },
+                { ja: 'データベース', en: 'de-tabe-su' },
+                { ja: 'セキュリティ', en: 'sekyuriti' },
+                { ja: 'コミュニケーション', en: 'komyunike-shon' },
+                { ja: 'パソコン', en: 'pasokon' },
+                { ja: 'キーボード', en: 'ki-bo-do' },
+                { ja: 'マウス', en: 'mausu' },
+                { ja: 'モニター', en: 'monita-' },
+                { ja: 'アプリ', en: 'apuri' },
+                { ja: 'ゲーム', en: 'ge-mu' },
+                { ja: 'アカウント', en: 'akaunto' },
+                { ja: 'パスワード', en: 'pasuwa-do' }
+            ],
+            [ // 2: 食べ物・飲み物
+                { ja: 'りんご', en: 'ringo' },
+                { ja: 'みかん', en: 'mikan' },
+                { ja: 'ばなな', en: 'banana' },
+                { ja: 'ぶどう', en: 'budou' },
+                { ja: 'いちご', en: 'ichigo' },
+                { ja: 'すいか', en: 'suika' },
+                { ja: 'めろん', en: 'meron' },
+                { ja: 'もも', en: 'momo' },
+                { ja: 'おにぎり', en: 'onigiri' },
+                { ja: 'うどん', en: 'udon' },
+                { ja: 'そば', en: 'soba' },
+                { ja: 'ラーメン', en: 'ra-men' },
+                { ja: 'カレーライス', en: 'kare-raisu' },
+                { ja: 'ハンバーグ', en: 'hanba-gu' },
+                { ja: 'サラダ', en: 'sarada' },
+                { ja: 'パン', en: 'pan' },
+                { ja: 'たまご', en: 'tamago' },
+                { ja: 'ぎゅうにゅう', en: 'gyuunyuu' },
+                { ja: 'チーズ', en: 'chi-zu' },
+                { ja: 'アイスクリーム', en: 'aisukuri-mu' },
+                { ja: 'チョコレート', en: 'chokore-to' },
+                { ja: 'ケーキ', en: 'ke-ki' }
+            ],
+            [ // 3: 動物
+                { ja: 'いぬ', en: 'inu' },
+                { ja: 'ねこ', en: 'neko' },
+                { ja: 'うさぎ', en: 'usagi' },
+                { ja: 'くま', en: 'kuma' },
+                { ja: 'とら', en: 'tora' },
+                { ja: 'らいおん', en: 'raion' },
+                { ja: 'ぞう', en: 'zou' },
+                { ja: 'きりん', en: 'kirin' },
+                { ja: 'さる', en: 'saru' },
+                { ja: 'ぺんぎん', en: 'pengin' },
+                { ja: 'いるか', en: 'iruka' },
+                { ja: 'くじら', en: 'kujira' },
+                { ja: 'かめ', en: 'kame' },
+                { ja: 'かえる', en: 'kaeru' },
+                { ja: 'へび', en: 'hebi' },
+                { ja: 'とり', en: 'tori' },
+                { ja: 'すずめ', en: 'suzume' },
+                { ja: 'ひよこ', en: 'hiyoko' },
+                { ja: 'うし', en: 'ushi' },
+                { ja: 'うま', en: 'uma' },
+                { ja: 'ぶた', en: 'buta' },
+                { ja: 'ひつじ', en: 'hitsuji' }
+            ],
+            [ // 4: 学校・文房具
+                { ja: 'えんぴつ', en: 'enpitsu' },
+                { ja: 'けしゴム', en: 'keshigomu' },
+                { ja: 'ボールペン', en: 'bo-rupen' },
+                { ja: 'ふでばこ', en: 'fudebako' },
+                { ja: 'ノート', en: 'no-to' },
+                { ja: 'じょうぎ', en: 'jougi' },
+                { ja: 'はさみ', en: 'hasami' },
+                { ja: 'こくばん', en: 'kokuban' },
+                { ja: 'チョーク', en: 'cho-ku' },
+                { ja: 'つくえ', en: 'tsukue' },
+                { ja: 'いす', en: 'isu' },
+                { ja: 'きょうかしょ', en: 'kyoukasho' },
+                { ja: 'じしょ', en: 'jisho' },
+                { ja: 'ほん', en: 'hon' },
+                { ja: 'ランドセル', en: 'randoseru' },
+                { ja: 'かばん', en: 'kaban' },
+                { ja: 'がっこう', en: 'gakkou' },
+                { ja: 'きょうしつ', en: 'kyoushitsu' },
+                { ja: 'としょかん', en: 'toshokan' }
+            ],
+            [ // 5: 身の回りのもの
+                { ja: 'テレビ', en: 'terebi' },
+                { ja: 'れいぞうこ', en: 'reizouko' },
+                { ja: 'せんたくき', en: 'sentakuki' },
+                { ja: 'そうじき', en: 'soujiki' },
+                { ja: 'エアコン', en: 'eakon' },
+                { ja: 'とけい', en: 'tokei' },
+                { ja: 'かがみ', en: 'kagami' },
+                { ja: 'タオル', en: 'taoru' },
+                { ja: 'せっけん', en: 'sekken' },
+                { ja: 'シャンプー', en: 'shanpu-' },
+                { ja: 'コップ', en: 'koppu' },
+                { ja: 'おさら', en: 'osara' },
+                { ja: 'おはし', en: 'ohashi' },
+                { ja: 'スプーン', en: 'supu-n' },
+                { ja: 'まど', en: 'mado' },
+                { ja: 'ドア', en: 'doa' },
+                { ja: 'かいだん', en: 'kaidan' },
+                { ja: 'しんごう', en: 'shingou' }
+            ],
+            [ // 6: 自然・天気
+                { ja: 'はれ', en: 'hare' },
+                { ja: 'くもり', en: 'kumori' },
+                { ja: 'あめ', en: 'ame' },
+                { ja: 'ゆき', en: 'yuki' },
+                { ja: 'かぜ', en: 'kaze' },
+                { ja: 'かみなり', en: 'kaminari' },
+                { ja: 'たいふう', en: 'taifuu' },
+                { ja: 'にじ', en: 'niji' },
+                { ja: 'そら', en: 'sora' },
+                { ja: 'くも', en: 'kumo' },
+                { ja: 'たいよう', en: 'taiyou' },
+                { ja: 'つき', en: 'tsuki' },
+                { ja: 'ほし', en: 'hoshi' },
+                { ja: 'うちゅう', en: 'uchuu' },
+                { ja: 'ちきゅう', en: 'chikyuu' },
+                { ja: 'うみ', en: 'umi' },
+                { ja: 'かわ', en: 'kawa' },
+                { ja: 'やま', en: 'yama' },
+                { ja: 'き', en: 'ki' },
+                { ja: 'はな', en: 'hana' },
+                { ja: 'みず', en: 'mizu' },
+                { ja: 'こおり', en: 'koori' }
+            ],
+            [ // 7: 色
+                { ja: 'あか', en: 'aka' },
+                { ja: 'あお', en: 'ao' },
+                { ja: 'きいろ', en: 'kiiro' },
+                { ja: 'みどり', en: 'midori' },
+                { ja: 'むらさき', en: 'murasaki' },
+                { ja: 'ピンク', en: 'pinku' },
+                { ja: 'オレンジ', en: 'orenji' },
+                { ja: 'ちゃいろ', en: 'chairo' },
+                { ja: 'くろ', en: 'kuro' },
+                { ja: 'しろ', en: 'shiro' }
+            ],
+            [ // 8: スポーツ
+                { ja: 'やきゅう', en: 'yakyuu' },
+                { ja: 'サッカー', en: 'sakka-' },
+                { ja: 'テニス', en: 'tenisu' },
+                { ja: 'バスケットボール', en: 'basukettobo-ru' },
+                { ja: 'バレーボール', en: 'bare-bo-ru' },
+                { ja: 'たっきゅう', en: 'takkyuu' },
+                { ja: 'すいえい', en: 'suiei' },
+                { ja: 'りくじょう', en: 'rikujou' },
+                { ja: 'たいそう', en: 'taisou' },
+                { ja: 'スケート', en: 'suke-to' },
+                { ja: 'スキー', en: 'suki-' }
+            ],
+            [ // 9: 職業
+                { ja: 'いしゃ', en: 'isha' },
+                { ja: 'かんごし', en: 'kangoshi' },
+                { ja: 'けいさつかん', en: 'keisatsukan' },
+                { ja: 'しょうぼうし', en: 'shouboushi' },
+                { ja: 'せんせい', en: 'sensei' },
+                { ja: 'かしゅ', en: 'kashu' },
+                { ja: 'はいゆう', en: 'haiyuu' },
+                { ja: 'プログラマー', en: 'purogurama-' },
+                { ja: 'デザイナー', en: 'dezaina-' },
+                { ja: 'パイロット', en: 'pairotto' },
+                { ja: 'だいく', en: 'daiku' }
+            ],
+            [ // 10: 形容詞・様子
+                { ja: 'おおきい', en: 'ookii' },
+                { ja: 'ちいさい', en: 'chiisai' },
+                { ja: 'たかい', en: 'takai' },
+                { ja: 'ひくい', en: 'hikui' },
+                { ja: 'ながい', en: 'nagai' },
+                { ja: 'みじかい', en: 'mijikai' },
+                { ja: 'おもい', en: 'omoi' },
+                { ja: 'かるい', en: 'karui' },
+                { ja: 'あつい', en: 'atsui' },
+                { ja: 'つめたい', en: 'tsumetai' },
+                { ja: 'さむい', en: 'samui' },
+                { ja: 'はやい', en: 'hayai' },
+                { ja: 'おそい', en: 'osoi' },
+                { ja: 'あかるい', en: 'akarui' },
+                { ja: 'くらい', en: 'kurai' },
+                { ja: 'ひろい', en: 'hiroi' },
+                { ja: 'せまい', en: 'semai' },
+                { ja: 'あたらしい', en: 'atarashii' },
+                { ja: 'ふるい', en: 'furui' }
+            ],
+            [ // 11: 地名（一部）
+                { ja: 'ほっかいどう', en: 'hokkaidou' },
+                { ja: 'とうきょう', en: 'toukyou' },
+                { ja: 'おおさか', en: 'oosaka' },
+                { ja: 'きょうと', en: 'kyouto' },
+                { ja: 'ふくおか', en: 'fukuoka' },
+                { ja: 'おきなわ', en: 'okinawa' }
+            ],
+            [ // 12: 乗り物
+                { ja: 'くるま', en: 'kuruma' },
+                { ja: 'じてんしゃ', en: 'jitensha' },
+                { ja: 'でんしゃ', en: 'densha' },
+                { ja: 'しんかんせん', en: 'shinkansen' },
+                { ja: 'ひこうき', en: 'hikouki' },
+                { ja: 'ふね', en: 'fune' },
+                { ja: 'トラック', en: 'torakku' },
+                { ja: 'バス', en: 'basu' },
+                { ja: 'タクシー', en: 'takushi-' },
+                { ja: 'ヘリコプター', en: 'herikoputa-' }
+            ],
+            [ // 13: 楽器
+                { ja: 'ピアノ', en: 'piano' },
+                { ja: 'ギター', en: 'gita-' },
+                { ja: 'バイオリン', en: 'baiorin' },
+                { ja: 'トランペット', en: 'toranpetto' },
+                { ja: 'フルート', en: 'furu-to' },
+                { ja: 'ドラム', en: 'doramu' },
+                { ja: 'カスタネット', en: 'kasutanetto' },
+                { ja: 'ハープ', en: 'ha-pu' },
+                { ja: 'リコーダー', en: 'riko-da-' },
+                { ja: 'オルガン', en: 'orugan' }
+            ],
+            [ // 14: 国名
+                { ja: 'にほん', en: 'nihon' },
+                { ja: 'アメリカ', en: 'amerika' },
+                { ja: 'イギリス', en: 'igirisu' },
+                { ja: 'フランス', en: 'furansu' },
+                { ja: 'ドイツ', en: 'doitsu' },
+                { ja: 'イタリア', en: 'itaria' },
+                { ja: 'カナダ', en: 'kanada' },
+                { ja: 'オーストラリア', en: 'o-sutoraria' },
+                { ja: 'ブラジル', en: 'burajiru' },
+                { ja: 'インド', en: 'indo' }
+            ],
+            [ // 15: 趣味・遊び
+                { ja: 'どくしょ', en: 'dokusho' },
+                { ja: 'おんがく', en: 'ongaku' },
+                { ja: 'えいが', en: 'eiga' },
+                { ja: 'りょこう', en: 'ryokou' },
+                { ja: 'しゃしん', en: 'shashin' },
+                { ja: 'さんぽ', en: 'sanpo' },
+                { ja: 'りょうり', en: 'ryouri' },
+                { ja: 'かいもの', en: 'kaimono' },
+                { ja: 'つり', en: 'tsuri' },
+                { ja: 'かくれんぼ', en: 'kakurenbo' },
+                { ja: 'ぶらんこ', en: 'buranko' },
+                { ja: 'すべりだい', en: 'suberidai' },
+                { ja: 'おにごっこ', en: 'onigokko' },
+                { ja: 'トランプ', en: 'toranpu' }
+            ],
+            [ // 16: 家族
+                { ja: 'おとうさん', en: 'otousan' },
+                { ja: 'おかあさん', en: 'okaasan' },
+                { ja: 'おにいさん', en: 'oniisan' },
+                { ja: 'おねえさん', en: 'oneesan' },
+                { ja: 'おとうと', en: 'otouto' },
+                { ja: 'いもうと', en: 'imouto' },
+                { ja: 'おじいさん', en: 'ojiisan' },
+                { ja: 'おばあさん', en: 'obaasan' },
+                { ja: 'かぞく', en: 'kazoku' },
+                { ja: 'きょうだい', en: 'kyoudai' }
+            ],
+            [ // 17: 野菜
+                { ja: 'キャベツ', en: 'kyabetsu' },
+                { ja: 'レタス', en: 'retasu' },
+                { ja: 'トマト', en: 'tomato' },
+                { ja: 'きゅうり', en: 'kyuuri' },
+                { ja: 'にんじん', en: 'ninjin' },
+                { ja: 'だいこん', en: 'daikon' },
+                { ja: 'じゃがいも', en: 'jagaimo' },
+                { ja: 'さつまいも', en: 'satsumaimo' },
+                { ja: 'たまねぎ', en: 'tamanegi' },
+                { ja: 'ピーマン', en: 'pi-man' }
+            ],
+            [ // 18: 季節・行事
+                { ja: 'はる', en: 'haru' },
+                { ja: 'なつ', en: 'natsu' },
+                { ja: 'あき', en: 'aki' },
+                { ja: 'ふゆ', en: 'fuyu' },
+                { ja: 'おしょうがつ', en: 'oshougatsu' },
+                { ja: 'こどものひ', en: 'kodomonohi' },
+                { ja: 'たなばた', en: 'tanabata' },
+                { ja: 'クリスマス', en: 'kurisumasu' },
+                { ja: 'おぼん', en: 'obon' },
+                { ja: 'おつきみ', en: 'otsukimi' }
+            ],
+            [ // 19: 曜日・時間
+                { ja: 'げつようび', en: 'getsuyoubi' },
+                { ja: 'かようび', en: 'kayoubi' },
+                { ja: 'すいようび', en: 'suiyoubi' },
+                { ja: 'もくようび', en: 'mokuyoubi' },
+                { ja: 'きんようび', en: 'kinyoubi' },
+                { ja: 'どようび', en: 'doyoubi' },
+                { ja: 'にちようび', en: 'nichiyoubi' },
+                { ja: 'あさ', en: 'asa' },
+                { ja: 'ひる', en: 'hiru' },
+                { ja: 'よる', en: 'yoru' },
+                { ja: 'ゆうがた', en: 'yuugata' },
+                { ja: 'きょう', en: 'kyou' },
+                { ja: 'あした', en: 'ashita' },
+                { ja: 'きのう', en: 'kinou' },
+                { ja: 'らいしゅう', en: 'raishuu' }
+            ],
+            [ // 20: 服・身につけるもの
+                { ja: 'ふく', en: 'fuku' },
+                { ja: 'ズボン', en: 'zubon' },
+                { ja: 'スカート', en: 'suka-to' },
+                { ja: 'シャツ', en: 'shatsu' },
+                { ja: 'ぼうし', en: 'boushi' },
+                { ja: 'くつ', en: 'kutsu' },
+                { ja: 'くつした', en: 'kutsushita' },
+                { ja: 'てぶくろ', en: 'tebukuro' },
+                { ja: 'マフラー', en: 'mafura-' },
+                { ja: 'めがね', en: 'megane' }
+            ]
+        ];
+
+        // HTML要素の取得
+        const japaneseTextEl = document.getElementById('japanese-text');
+        const romajiTextEl = document.getElementById('romaji-text');
+        const scoreEl = document.getElementById('score');
+        const missCountEl = document.getElementById('miss-count');
+        const timerEl = document.getElementById('timer');
+        const messageEl = document.getElementById('message');
+        const retryBtn = document.getElementById('retry-btn');
+        const gameArea = document.getElementById('game-area');
+
+        // 追加：メニューとプレイ画面の要素
+        const startMenuEl = document.getElementById('start-menu');
+        const playScreenEl = document.getElementById('play-screen');
+        const countdownScreenEl = document.getElementById('countdown-screen');
+        const countdownTextEl = document.getElementById('countdown-text');
+        const btn30s = document.getElementById('btn-30s');
+        const btn60s = document.getElementById('btn-60s');
+
+        // ローマ字入力の柔軟なルール定義
+        const typingRules = [
+            ['shi', 'si'], ['chi', 'ti'], ['tsu', 'tu'], ['fu', 'hu'], ['ji', 'zi'],
+            ['sha', 'sya'], ['shu', 'syu'], ['sho', 'syo'],
+            ['cha', 'tya'], ['chu', 'tyu'], ['cho', 'tyo'],
+            ['ja', 'zya'], ['ju', 'zyu'], ['jo', 'zyo'],
+            ['ka', 'ca'], ['ku', 'cu'], ['ko', 'co'],
+            ['ki', 'ci'], ['ke', 'ce']
+        ];
+
+        // ベースのローマ字から考えうる全ての入力パターンの配列を生成する関数
+        function generateVariations(str) {
+            if (str.length === 0) return [''];
+            
+            // ★追加：語末の「ん(n)」は「nn」でも入力可能にする
+            if (str === 'n') return ['n', 'nn'];
+
+            let results = [];
+
+            // ★追加：「ん(n)」の次に母音や y, n 以外の子音が続く場合、「nn」でも入力可能にする
+            if (str.startsWith('n') && str.length > 1) {
+                const nextChar = str[1];
+                const isVowelOrYOrN = ['a', 'i', 'u', 'e', 'o', 'y', 'n'].includes(nextChar);
+                
+                if (!isVowelOrYOrN) {
+                    let remainVars = generateVariations(str.substring(1));
+                    for (let r of remainVars) {
+                        results.push('n' + r);
+                        results.push('nn' + r);
+                    }
+                    return [...new Set(results)]; // ここで結果を返す
+                }
+            }
+
+            let matchedRule = null;
+            
+            for (let [p1, p2] of typingRules) {
+                if (str.startsWith(p1)) {
+                    matchedRule = { matched: p1, alt: p2 };
+                    break;
+                } else if (str.startsWith(p2)) {
+                    matchedRule = { matched: p2, alt: p1 };
+                    break;
+                }
+            }
+
+            if (matchedRule) {
+                let remain = str.substring(matchedRule.matched.length);
+                let remainVars = generateVariations(remain);
+                for (let r of remainVars) {
+                    results.push(matchedRule.matched + r);
+                    results.push(matchedRule.alt + r);
+                }
+            } else {
+                let remainVars = generateVariations(str.substring(1));
+                for (let r of remainVars) {
+                    results.push(str[0] + r);
+                }
+            }
+            
+            return [...new Set(results)]; // 重複を排除
+        }
+
+        // 配列をシャッフルする関数を追加
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // ゲームの状態変数
+        let isPlaying = false;
+        let score = 0;
+        let missCount = 0;
+        let timeLeft = 30;
+        let currentWord = null;       // 現在の単語オブジェクト
+        let categoryOrder = [];       // ジャンルの出題順を管理する配列
+        let currentCategoryIndex = 0; // 現在のジャンルのインデックス
+        let timerInterval;
+        
+        // 追加: 入力判定用の変数
+        let currentEnList = [];    // 現在の単語の入力可能パターンのリスト
+        let currentDisplayEn = ''; // 画面に表示する正解ローマ字（入力に合わせて変化）
+        let currentTypedStr = '';  // ユーザーが正しく打った文字列
+
+        // カウントダウン処理
+        function startCountdown(duration) {
+            // UIの切り替え
+            startMenuEl.classList.add('hidden');
+            countdownScreenEl.classList.remove('hidden');
+            
+            let count = 3;
+            countdownTextEl.textContent = count;
+            
+            const countdownInterval = setInterval(() => {
+                count--;
+                if (count > 0) {
+                    countdownTextEl.textContent = count;
+                } else if (count === 0) {
+                    countdownTextEl.textContent = 'スタート！';
+                } else {
+                    clearInterval(countdownInterval);
+                    countdownScreenEl.classList.add('hidden');
+                    initGame(duration);
+                }
+            }, 1000);
+        }
+
+        // ゲーム初期化
+        function initGame(duration) {
+            isPlaying = true;
+            score = 0;
+            missCount = 0;
+            timeLeft = duration;
+            scoreEl.textContent = score;
+            missCountEl.textContent = missCount;
+            timerEl.textContent = timeLeft;
+            messageEl.textContent = '';
+            
+            // ジャンルをランダムな順番に並び替える（全21ジャンル分）
+            categoryOrder = Array.from({length: wordsByCategory.length}, (_, i) => i);
+            shuffleArray(categoryOrder);
+            currentCategoryIndex = 0;
+            currentWord = null;
+            
+            // UIの切り替え
+            retryBtn.classList.add('hidden');
+            playScreenEl.classList.remove('hidden');
+            gameArea.classList.remove('opacity-50');
+            
+            setNextWord();
+            
+            // タイマー開始
+            timerInterval = setInterval(() => {
+                timeLeft--;
+                timerEl.textContent = timeLeft;
+                if (timeLeft <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        // 次の単語をセット
+        function setNextWord() {
+            // 全てのジャンルを一回りしたら、再度シャッフルして新しい順番にする
+            if (currentCategoryIndex >= categoryOrder.length) {
+                shuffleArray(categoryOrder);
+                currentCategoryIndex = 0;
+            }
+            
+            // 今回出題するジャンルを決定
+            const catIdx = categoryOrder[currentCategoryIndex];
+            const catWords = wordsByCategory[catIdx];
+            
+            // そのジャンルの中からランダムに単語を選ぶ（直前と全く同じ単語は避ける）
+            let nextWord;
+            do {
+                const wordIdx = Math.floor(Math.random() * catWords.length);
+                nextWord = catWords[wordIdx];
+            } while (currentWord && nextWord.ja === currentWord.ja);
+            
+            currentWord = nextWord;
+            currentCategoryIndex++; // 次のジャンルへ進む
+            
+            // 選ばれた単語の全ての入力パターンを生成
+            const baseEn = currentWord.en;
+            currentEnList = generateVariations(baseEn);
+            
+            // 初期状態をセット
+            currentDisplayEn = currentEnList[0];
+            currentTypedStr = '';
+            
+            updateWordDisplay();
+        }
+
+        // 画面の単語表示を更新
+        function updateWordDisplay() {
+            japaneseTextEl.textContent = currentWord.ja;
+            
+            let html = '';
+            // 入力済みの文字と未入力の文字を色分けする
+            for (let i = 0; i < currentDisplayEn.length; i++) {
+                if (i < currentTypedStr.length) {
+                    html += `<span class="typed">${currentDisplayEn[i]}</span>`;
+                } else {
+                    html += `<span class="untyped">${currentDisplayEn[i]}</span>`;
+                }
+            }
+            romajiTextEl.innerHTML = html;
+        }
+
+        // ゲーム終了処理
+        function endGame() {
+            isPlaying = false;
+            clearInterval(timerInterval);
+            japaneseTextEl.textContent = 'タイムアップ！';
+            romajiTextEl.innerHTML = '';
+            messageEl.textContent = `スコア: ${score} 点 / ミス: ${missCount} 回でした！`;
+            retryBtn.classList.remove('hidden');
+            gameArea.classList.add('opacity-50');
+        }
+
+        // コース選択ボタンのイベント
+        btn30s.addEventListener('click', () => startCountdown(30));
+        btn60s.addEventListener('click', () => startCountdown(60));
+
+        // キー入力イベント
+        window.addEventListener('keydown', (e) => {
+            // プレイ中のみキー入力を受け付けるように変更
+            if (!isPlaying) return;
+
+            // 入力されたキーを取得（小文字に変換）
+            const typedChar = e.key.toLowerCase();
+            
+            // 記号や修飾キーなどは無視
+            if (typedChar.length !== 1) return;
+
+            // ユーザーの入力をテスト文字列に追加
+            const nextTypedStr = currentTypedStr + typedChar;
+            
+            // 全パターンの中から、今回の入力に前方一致するものを探す
+            const validCandidates = currentEnList.filter(en => en.startsWith(nextTypedStr));
+
+            if (validCandidates.length > 0) {
+                // 正解の場合
+                currentTypedStr = nextTypedStr;
+                // 入力パスに合わせて、画面に表示するローマ字を更新する
+                currentDisplayEn = validCandidates[0];
+                
+                score += 10;
+                scoreEl.textContent = score;
+                
+                romajiTextEl.classList.remove('miss');
+                updateWordDisplay();
+
+                // 単語を最後まで打ち終わった場合
+                if (currentTypedStr.length === currentDisplayEn.length) {
+                    score += 50; // ボーナススコア
+                    scoreEl.textContent = score;
+                    setNextWord();
+                }
+            } else {
+                // 不正解の場合（赤く光って揺れるアニメーション）
+                missCount++;
+                missCountEl.textContent = missCount;
+                
+                romajiTextEl.classList.remove('miss');
+                // アニメーションを再トリガーするためのハック
+                void romajiTextEl.offsetWidth;
+                romajiTextEl.classList.add('miss');
+            }
+        });
+
+        // タイトルに戻るボタンのクリックイベント
+        retryBtn.addEventListener('click', () => {
+            // UIを初期状態（スタートメニュー）に戻す
+            retryBtn.classList.add('hidden');
+            playScreenEl.classList.add('hidden');
+            startMenuEl.classList.remove('hidden');
+            gameArea.classList.remove('opacity-50');
+            messageEl.textContent = '';
+            scoreEl.textContent = '0';
+            missCountEl.textContent = '0';
+            timerEl.textContent = '-'; // タイマー表示をリセット
+            japaneseTextEl.textContent = '';
+            romajiTextEl.innerHTML = '';
+        });
+
+    </script>
+</body>
+</html>
